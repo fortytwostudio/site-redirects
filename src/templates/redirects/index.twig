@@ -1,0 +1,43 @@
+{% extends "_layouts/cp" %}
+
+{% set title = "Redirects" %}
+{% set selectedSubnavItem = "redirects" %}
+
+{% block actionButton %}
+    <a class="btn submit add icon" href="{{ url('site-redirects/new') }}">New Redirect</a>
+{% endblock %}
+
+{% block content %}
+    {% if redirects|length %}
+        <table class="data fullwidth">
+            <thead>
+                <tr>
+                    <th>Old Path</th>
+                    <th>Target URL</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th>Priority</th>
+                    <th>Enabled</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for redirect in redirects %}
+                    <tr>
+                        <td>{{ redirect.oldPath }}</td>
+                        <td>{{ redirect.targetUrl }}</td>
+                        <td>{{ redirect.matchType }}</td>
+                        <td>{{ redirect.statusCode }}</td>
+                        <td>{{ redirect.priority }}</td>
+                        <td>{{ redirect.enabled ? 'Yes' : 'No' }}</td>
+                        <td>
+                            <a href="{{ url('site-redirects/' ~ redirect.id) }}">Edit</a>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p>No redirects yet.</p>
+    {% endif %}
+{% endblock %}
