@@ -4,6 +4,8 @@ namespace fortytwostudio\siteredirects\services;
 
 use Craft;
 use craft\base\Component;
+
+use fortytwostudio\siteredirects\SiteRedirects;
 use fortytwostudio\siteredirects\models\RedirectModel;
 use fortytwostudio\siteredirects\records\RedirectRecord;
 

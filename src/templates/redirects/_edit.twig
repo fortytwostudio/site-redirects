@@ -6,10 +6,10 @@
 {% set selectedSubnavItem = "redirects" %}
 
 {% block content %}
-    <form method="post" accept-charset="UTF-8">
+    <form method="post" accept-charset="UTF-8" id="redirect-form">
         {{ csrfInput() }}
         {{ actionInput('site-redirects/redirects/save') }}
-        {{ redirectInput('site-redirects') }}
+        {{ redirectInput('site-redirects/' ~ (redirect.id ?? 'new')) }}
 
         {% if redirect.id %}
             {{ hiddenInput('id', redirect.id) }}
@@ -82,3 +82,31 @@
         </div>
     </form>
 {% endblock %}
+
+{% js %}
+(() => {
+    const form = document.getElementById('redirect-form');
+
+    if (!form) {
+        return;
+    }
+
+    document.addEventListener('keydown', function(event) {
+        const isSaveShortcut = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's';
+
+        if (!isSaveShortcut) {
+            return;
+        }
+
+        event.preventDefault();
+
+        const submitButton = form.querySelector('button[type="submit"], input[type="submit"]');
+
+        if (submitButton) {
+            submitButton.click();
+        } else {
+            form.submit();
+        }
+    });
+})();
+{% endjs %}

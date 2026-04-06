@@ -4,8 +4,14 @@ namespace fortytwostudio\siteredirects\services;
 
 use Craft;
 use craft\base\Component;
+use craft\base\ElementInterface;
+use craft\elements\Entry;
+use craft\events\ElementEvent;
+
+use fortytwostudio\siteredirects\SiteRedirects;
 use fortytwostudio\siteredirects\models\RedirectModel;
 use fortytwostudio\siteredirects\records\RedirectRecord;
+
 use yii\caching\TagDependency;
 
 class Redirects extends Component
@@ -110,6 +116,110 @@ class Redirects extends Component
     {
         TagDependency::invalidate(Craft::$app->getCache(), [self::CACHE_TAG]);
     }
+
+	public function prepareRedirectOnElementChange(ElementEvent $event)
+	{
+		$element = $event->element;
+
+		// Only care about entries (or expand later)
+		if (!$element instanceof Entry) {
+			return;
+		}
+
+		// Skip drafts/revisions
+		if ($element->getIsDraft() || $element->getIsRevision()) {
+			return;
+		}
+
+		// If new element, nothing to redirect
+		if (!$element->id) {
+			return;
+		}
+
+		// Get the existing element from DB
+		$original = Craft::$app->getElements()->getElementById(
+			$element->id,
+			$element::class,
+			$element->siteId
+		);
+
+		if (!$original) {
+			return;
+		}
+
+		$oldUri = $original->uri;
+		$newUri = $element->uri;
+
+		// Store ONLY if it might change
+		if ($oldUri && $newUri && $oldUri !== $newUri) {
+			$this->_pendingRedirects[$element->id . ':' . $element->siteId] = [
+				'oldUri' => $oldUri,
+				'newUri' => $newUri,
+				'siteId' => $element->siteId,
+			];
+		}
+	}
+
+	public function insertRedirectOnElementChange(ElementEvent $event)
+	{
+		$element = $event->element;
+
+		if (!$element instanceof Entry) {
+			return;
+		}
+
+		if ($element->getIsDraft() || $element->getIsRevision()) {
+			return;
+		}
+
+		$key = $element->id . ':' . $element->siteId;
+
+		if (!isset($this->_pendingRedirects[$key])) {
+			return;
+		}
+
+		$data = $this->_pendingRedirects[$key];
+		unset($this->_pendingRedirects[$key]);
+
+		$oldUri = $data['oldUri'];
+		$newUri = $data['newUri'];
+
+		if ($oldUri === '__home__' || $newUri === '__home__') {
+			return;
+		}
+
+		$oldPath = trim($oldUri, '/');
+		$newPath = trim($newUri, '/');
+
+		if (!$oldPath || !$newPath || $oldPath === $newPath) {
+			return;
+		}
+
+		$existing = RedirectRecord::find()
+			->where([
+				'oldPath' => $oldPath,
+				'siteId' => $data['siteId'],
+			])
+			->one();
+
+		if ($existing) {
+			return;
+		}
+
+		$model = new RedirectModel([
+			'siteId' => $data['siteId'],
+			'oldPath' => $oldPath,
+			'targetUrl' => '/' . $newPath,
+			'statusCode' => 301,
+			'matchType' => 'exact',
+			'priority' => 5,
+			'enabled' => true,
+		]);
+
+		$this->saveRedirect($model);
+	}
+
+	private array $_pendingRedirects = [];
 
     private function findMatch(string $path, ?int $siteId = null): ?RedirectRecord
     {

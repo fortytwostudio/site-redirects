@@ -5,9 +5,14 @@ namespace fortytwostudio\siteredirects;
 use Craft;
 use craft\base\Plugin;
 use craft\events\RegisterUrlRulesEvent;
+use craft\events\ElementEvent;
+use craft\helpers\ElementHelper;
+use craft\services\Elements;
 use craft\web\UrlManager;
+
 use fortytwostudio\siteredirects\services\Imports;
 use fortytwostudio\siteredirects\services\Redirects;
+
 use yii\base\Event;
 use yii\web\Application;
 
@@ -15,6 +20,9 @@ class SiteRedirects extends Plugin
 {
     public static SiteRedirects $plugin;
     public bool $hasCpSection = true;
+
+	// Public Methods
+	// =========================================================================
 
     public function init(): void
     {
@@ -29,7 +37,52 @@ class SiteRedirects extends Plugin
             'imports' => Imports::class,
         ]);
 
-        Event::on(
+		// Events
+		$this->_registerCpRules();
+		$this->_checkRequest();
+		$this->_elementSave();
+		$this->_updateSlugs();
+    }
+
+    public function getCpNavItem(): ?array
+    {
+        $item = parent::getCpNavItem();
+		$item = array_merge($item, [
+			"icon" => "@siteredirects/icons/navigation.svg",
+		]);
+
+        $item['subnav'] = [
+            'redirects' => [
+                'label' => 'Redirects',
+                'url' => 'site-redirects',
+            ],
+            'import' => [
+                'label' => 'Import CSV',
+                'url' => 'site-redirects/import',
+            ],
+        ];
+
+        return $item;
+    }
+
+	// Private Methods
+	// =====================================================================
+
+    private function isRedirectLoop(string $currentUrl, string $targetUrl): bool
+    {
+        $currentPath = trim((string)parse_url($currentUrl, PHP_URL_PATH), '/');
+        $targetPath = trim((string)parse_url($targetUrl, PHP_URL_PATH), '/');
+
+        return $currentPath !== '' && $currentPath === $targetPath;
+    }
+
+	/**
+	* @title: Register CP Rules
+	* @desc: Register the CP urls for each page needed by the plugin.
+	*/
+	private function _registerCpRules()
+	{
+		Event::on(
             UrlManager::class,
             UrlManager::EVENT_REGISTER_CP_URL_RULES,
             function(RegisterUrlRulesEvent $event) {
@@ -39,8 +92,15 @@ class SiteRedirects extends Plugin
                 $event->rules['site-redirects/import'] = 'site-redirects/imports/index';
             }
         );
+	}
 
-        Event::on(
+	/**
+	* @title: Check Redirect
+	* @desc: Before Craft handles any request, check if this URL should be redirected. If yes, redirect immediately and stop everything else.
+	*/
+	private function _checkRequest()
+	{
+		Event::on(
             Application::class,
             Application::EVENT_BEFORE_REQUEST,
             function() {
@@ -71,34 +131,51 @@ class SiteRedirects extends Plugin
                 Craft::$app->end();
             }
         );
-    }
+	}
 
-    public function getCpNavItem(): ?array
-    {
-        $item = parent::getCpNavItem();
-		$item = array_merge($item, [
-			"icon" => "@siteredirects/icons/navigation.svg",
-		]);
+	/**
+	* @title: Element Save
+	* @desc: Events that need to be fired on Element Before/After Save
+	*/
+	private function _elementSave()
+	{
+		Event::on(
+			Elements::class,
+			Elements::EVENT_BEFORE_SAVE_ELEMENT,
+			function(ElementEvent $event) {
+				$this->redirects->prepareRedirectOnElementChange($event);
+			}
+		);
 
-        $item['subnav'] = [
-            'redirects' => [
-                'label' => 'Redirects',
-                'url' => 'site-redirects',
-            ],
-            'import' => [
-                'label' => 'Import CSV',
-                'url' => 'site-redirects/import',
-            ],
-        ];
+		Event::on(
+			Elements::class,
+			Elements::EVENT_AFTER_SAVE_ELEMENT,
+			function(ElementEvent $event) {
+				$this->redirects->insertRedirectOnElementChange($event);
+			}
+		);
+	}
 
-        return $item;
-    }
+	/**
+	* @title: Update Slugs
+	* @desc: Events that need to be fired on when a slug is changed
+	*/
+	private function _updateSlugs()
+	{
+		Event::on(
+			Elements::class,
+			Elements::EVENT_BEFORE_UPDATE_SLUG_AND_URI,
+			function(ElementEvent $event) {
+				$this->redirects->prepareRedirectOnElementChange($event);
+			}
+		);
 
-    private function isRedirectLoop(string $currentUrl, string $targetUrl): bool
-    {
-        $currentPath = trim((string)parse_url($currentUrl, PHP_URL_PATH), '/');
-        $targetPath = trim((string)parse_url($targetUrl, PHP_URL_PATH), '/');
-
-        return $currentPath !== '' && $currentPath === $targetPath;
-    }
+		Event::on(
+			Elements::class,
+			Elements::EVENT_AFTER_UPDATE_SLUG_AND_URI,
+			function(ElementEvent $event) {
+				$this->redirects->insertRedirectOnElementChange($event);
+			}
+		);
+	}
 }
