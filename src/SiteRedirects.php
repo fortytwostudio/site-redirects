@@ -114,21 +114,34 @@ class SiteRedirects extends Plugin
                 $site = Craft::$app->getSites()->getCurrentSite();
                 $siteId = $site?->id;
 
-                $match = $this->redirects->match($path, $siteId);
+                $result = $this->redirects->match($path, $siteId);
 
-                if (!$match || !$match->targetUrl) {
-                    return;
-                }
+				if (!$result) {
+					return;
+				}
 
-                if ($this->isRedirectLoop($request->getAbsoluteUrl(), $match->targetUrl)) {
-                    return;
-                }
+				[$match, $matches] = $result;
 
-                Craft::$app->getResponse()
-                    ->redirect($match->targetUrl, $match->statusCode)
-                    ->send();
+				$targetUrl = $match->targetUrl;
 
-                Craft::$app->end();
+				// Apply regex / wildcard replacements
+				foreach ($matches as $i => $value) {
+					$targetUrl = str_replace('$' . $i, $value, $targetUrl);
+				}
+
+				if (!$targetUrl) {
+					return;
+				}
+
+				if ($this->isRedirectLoop($request->getAbsoluteUrl(), $targetUrl)) {
+					return;
+				}
+
+				Craft::$app->getResponse()
+					->redirect($targetUrl, $match->statusCode)
+					->send();
+
+				Craft::$app->end();
             }
         );
 	}

@@ -33,7 +33,7 @@ class Redirects extends Component
         return RedirectRecord::findOne($id);
     }
 
-    public function match(string $path, ?int $siteId = null): ?RedirectRecord
+    public function match(string $path, ?int $siteId = null): ?array
     {
         $path = trim($path, '/');
         $cacheKey = [
@@ -221,7 +221,7 @@ class Redirects extends Component
 
 	private array $_pendingRedirects = [];
 
-    private function findMatch(string $path, ?int $siteId = null): ?RedirectRecord
+    private function findMatch(string $path, ?int $siteId = null): ?array
     {
         $records = RedirectRecord::find()
             ->where(['enabled' => true])
@@ -238,25 +238,27 @@ class Redirects extends Component
             ->all();
 
         foreach ($records as $record) {
-            if ($this->matchesRecord($record, $path)) {
-                return $record;
-            }
-        }
+			$matches = $this->matchesRecord($record, $path);
+
+			if ($matches !== null) {
+				return [$record, $matches];
+			}
+		}
 
         return null;
     }
 
-    private function matchesRecord(RedirectRecord $record, string $path): bool
-    {
-        $rule = trim((string)$record->oldPath, '/');
+    private function matchesRecord(RedirectRecord $record, string $path): ?array
+	{
+		$rule = trim((string)$record->oldPath, '/');
 
-        return match ($record->matchType) {
-            'exact' => $path === $rule,
-            'wildcard' => $this->matchesWildcard($rule, $path),
-            'regex' => $this->matchesRegex($rule, $path),
-            default => false,
-        };
-    }
+		return match ($record->matchType) {
+			'exact' => $path === $rule ? [] : null,
+			'wildcard' => $this->matchesWildcard($rule, $path),
+			'regex' => $this->matchesRegex($rule, $path),
+			default => null,
+		};
+	}
 
     private function matchesWildcard(string $rule, string $path): bool
     {
@@ -266,30 +268,30 @@ class Redirects extends Component
         return (bool)preg_match($pattern, $path);
     }
 
-    private function matchesRegex(string $rule, string $path): bool
-    {
-        $pattern = $this->normalizeRegex($rule);
+    private function matchesRegex(string $rule, string $path): ?array
+	{
+		$pattern = $this->normalizeRegex($rule);
 
-        if ($pattern === null) {
-            Craft::warning('Invalid redirect regex: ' . $rule, __METHOD__);
-            return false;
-        }
+		if ($pattern === null) {
+			return null;
+		}
 
-        return (bool)preg_match($pattern, $path);
-    }
+		if (preg_match($pattern, $path, $matches)) {
+			return $matches;
+		}
+
+		return null;
+	}
 
     private function normalizeRegex(string $rule): ?string
-    {
-        if ($rule === '') {
-            return null;
-        }
+	{
+		if ($rule === '') {
+			return null;
+		}
 
-        if (@preg_match($rule, '') !== false) {
-            return $rule;
-        }
+		// Escape delimiter automatically
+		$rule = str_replace('/', '\/', $rule);
 
-        $wrapped = '/^' . $rule . '$/u';
-
-        return @preg_match($wrapped, '') !== false ? $wrapped : null;
-    }
+		return '/^' . $rule . '$/u';
+	}
 }
