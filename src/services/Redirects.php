@@ -260,13 +260,15 @@ class Redirects extends Component
 		};
 	}
 
-    private function matchesWildcard(string $rule, string $path): bool
-    {
-        $quoted = preg_quote($rule, '/');
-        $pattern = '/^' . str_replace('\*', '.*', $quoted) . '$/u';
-
-        return (bool)preg_match($pattern, $path);
-    }
+    private function matchesWildcard(string $rule, string $path): ?array
+	{
+		$quoted = preg_quote($rule, '/');
+		$pattern = '/^' . str_replace('\*', '(.*)', $quoted) . '$/u';
+	
+		return preg_match($pattern, $path, $matches) === 1
+			? $matches
+			: null;
+	}
 
     private function matchesRegex(string $rule, string $path): ?array
 	{

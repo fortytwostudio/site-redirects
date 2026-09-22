@@ -14,7 +14,7 @@ use fortytwostudio\siteredirects\services\Imports;
 use fortytwostudio\siteredirects\services\Redirects;
 
 use yii\base\Event;
-use yii\web\Application;
+use yii\web\Response;
 
 class SiteRedirects extends Plugin
 {
@@ -101,9 +101,16 @@ class SiteRedirects extends Plugin
 	private function _checkRequest()
 	{
 		Event::on(
-            Application::class,
-            Application::EVENT_BEFORE_REQUEST,
-            function() {
+            Response::class,
+			Response::EVENT_BEFORE_SEND,
+			function(Event $event) {
+				/** @var Response $response */
+				$response = $event->sender;
+			
+				if ($response->getStatusCode() !== 404) {
+					return;
+				}
+				
                 $request = Craft::$app->getRequest();
 
                 if ($request->getIsConsoleRequest() || $request->getIsCpRequest()) {
@@ -137,11 +144,13 @@ class SiteRedirects extends Plugin
 					return;
 				}
 
-				Craft::$app->getResponse()
-					->redirect($targetUrl, $match->statusCode)
-					->send();
-
-				Craft::$app->end();
+				// Replace the error body and let the current send cycle finish.
+				$response->data = null;
+				$response->content = null;
+				$response->stream = null;
+				$response->format = Response::FORMAT_RAW;
+				$response->getHeaders()->remove('Content-Length');
+				$response->redirect($targetUrl, $match->statusCode);
             }
         );
 	}
